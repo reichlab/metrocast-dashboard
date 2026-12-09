@@ -1,7 +1,15 @@
 name: "Rebuild Data"
+# This workflow is a local copy of the jobs in
+# hubverse-org/hub-dashboard-control-room/.github/workflows/generate-data.yaml (as of 478bb11), with one change: the
+# forecast job runs scripts/samples_to_quantiles.py on the hub checkout before generating predtimechart data, because
+# the 2026-27 round (rounds_idx 2) is sample-only and hub-dashboard-predtimechart only plots quantiles.
+#
+# We can't keep calling the reusable workflow for evals alone: it builds forecasts whenever predtimechart-config.yml
+# exists, and the site builder needs that file to exist to render the forecast page. Once hub-dashboard-predtimechart
+# supports sample output, this file can go back to calling the control room's generate-data.yaml.
 on:
   schedule:
-    - cron: "33 17 * * 4" # every Thursday at 5:45PM UTC == 12:33PM EST
+    - cron: "33 17 * * 4" # every Thursday at 5:33PM UTC == 12:33PM EST
   pull_request:
     branches: [main]
   push:
@@ -9,6 +17,8 @@ on:
     paths:
       - predtimechart-config.yml
       - predevals-config.yml
+      - scripts/samples_to_quantiles.py
+      - .github/workflows/build-data.yaml
   workflow_dispatch:
     inputs:
       regenerate:
@@ -34,17 +44,158 @@ on:
 permissions:
   contents: write
 
+env:
+  HUB: reichlab/flu-metrocast
+  BUILD: ${{ inputs.data || 'both' }}
+  REGENERATE: ${{ inputs.regenerate || false }}
+  SAMPLE_ROUNDS_IDX: 2  # the hub round whose sample output is converted to quantiles
+
 jobs:
-  site:
-    uses: hubverse-org/hub-dashboard-control-room/.github/workflows/generate-data.yaml@main
+  build-forecasts:
+    name: "Generate Forecast Page Data"
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout dashboard config and scripts"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: 'cfg'
+      - name: "Setup Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: "Install predtimechart conversion tool"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api -X GET "repos/hubverse-org/hub-dashboard-predtimechart/releases/latest" --jq ".tag_name")
+          pip install --upgrade pip
+          pip install "git+https://github.com/hubverse-org/hub-dashboard-predtimechart@$latest"
+      - id: check-branch
+        name: "Validate existence of ptc/data branch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          exists=$(gh api -X GET "repos/$REPO/branches" --jq '.[].name | select(. == "ptc/data")')
+          if [[ "$exists" = "ptc/data" ]]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: "Checkout ptc/data branch"
+        if: ${{ fromJSON(steps.check-branch.outputs.fetch) }}
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 'ptc/data'
+          path: 'out'
+      - name: "Fetch ${{ env.HUB }}"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.HUB }}
+          path: 'repo'
+      - name: "Convert sample output to quantiles"
+        run: python cfg/scripts/samples_to_quantiles.py repo --rounds-idx "$SAMPLE_ROUNDS_IDX"
+      - name: "Generate target data"
+        if: ${{ env.BUILD == 'both' || env.BUILD == 'target' }}
+        run: |
+          mkdir -p out/targets/ out/forecasts/
+          flag=""
+          if [[ "$REGENERATE" == 'true' ]]; then flag="--regenerate"; fi
+          ptc_generate_target_json_files repo cfg/predtimechart-config.yml out/targets $flag
+      - name: "Generate forecast data"
+        if: ${{ env.BUILD == 'both' || env.BUILD == 'forecast' }}
+        run: |
+          mkdir -p out/targets/ out/forecasts/
+          flag=""
+          if [[ "$REGENERATE" == 'true' ]]; then flag="--regenerate"; fi
+          ptc_generate_json_files repo cfg/predtimechart-config.yml out/predtimechart-options.json out/forecasts $flag
+      - name: "Save forecast data artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: forecast-data
+          path: 'out/'
+
+  build-evals:
+    name: "Generate Eval Page Data"
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/hubverse-org/hubpredevalsdata-docker:latest
+      ports:
+        - 80
+      volumes:
+        - ${{ github.workspace }}:/project
+    steps:
+      - name: "Checkout dashboard config"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: predevals-config.yml
+          sparse-checkout-cone-mode: false
+          path: 'cfg'
+      - name: "Fetch ${{ env.HUB }}"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.HUB }}
+          path: 'repo'
+      - name: "Generate scores data"
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p out/
+          legacy_url="https://raw.githubusercontent.com/${REPO}/refs/heads/oracle-data/oracle-output.csv"
+          create-predevals-data.R \
+            -h repo \
+            -c cfg/predevals-config.yml \
+            -o out \
+            --legacy-oracle-fallback "$legacy_url"
+      - name: "Save scores data artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-data
+          path: 'out/'
+
+  push-forecast-data:
+    name: "Push Forecasts to ptc/data branch"
+    permissions:
+      contents: write
+    needs: [build-forecasts]
+    if: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
+    uses: hubverse-org/hub-dashboard-control-room/.github/workflows/push-things.yaml@main
     with:
+      is_bot: false
+      branch: "ptc/data"
+      artifact: forecast-data
       owner: '${{ github.event.repository.owner.login }}'
       name: '${{ github.event.repository.name }}'
       slug: '${{ github.event.repository.owner.login }}'
       email: '${{ github.event.repository.owner.id }}+${{ github.event.repository.owner.login }}@users.noreply.github.com'
-      regenerate: ${{ inputs.regenerate || false }}
-      build: ${{ inputs.data || 'both' }}
-      publish: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
+    secrets:
+      id: 'none'
+      key: ${{ secrets.GITHUB_TOKEN }}
+
+  push-eval-data:
+    name: "Push Evals to predevals/data branch"
+    permissions:
+      contents: write
+    needs: [build-evals]
+    if: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
+    uses: hubverse-org/hub-dashboard-control-room/.github/workflows/push-things.yaml@main
+    with:
+      is_bot: false
+      branch: "predevals/data"
+      artifact: eval-data
+      owner: '${{ github.event.repository.owner.login }}'
+      name: '${{ github.event.repository.name }}'
+      slug: '${{ github.event.repository.owner.login }}'
+      email: '${{ github.event.repository.owner.id }}+${{ github.event.repository.owner.login }}@users.noreply.github.com'
     secrets:
       id: 'none'
       key: ${{ secrets.GITHUB_TOKEN }}
