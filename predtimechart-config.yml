@@ -3,7 +3,7 @@ rounds_idx: 2
 reference_date_col_name: 'reference_date'
 target_date_col_name: 'target_end_date'
 horizon_col_name: 'horizon'
-initial_checked_models: [ 'epiENGAGE-ensemble_short' ]
+initial_checked_models: [ 'epiENGAGE-ensemble_short', 'epiENGAGE-ensemble_long' ]
 initial_xaxis_range:
   - '2026-08-01'
   - '2027-07-01'
