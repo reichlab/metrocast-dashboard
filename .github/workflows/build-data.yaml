@@ -14,7 +14,11 @@ name: "Rebuild Data"
 # sample output, this file can go back to calling the control room's generate-data.yaml.
 on:
   schedule:
-    - cron: "33 17 * * 4" # every Thursday at 5:33PM UTC == 12:33PM EST
+    # cron is in UTC. 12pm ET is 17:00 UTC in winter (EST) and 16:00 UTC in summer (EDT); starting at 16:00 keeps
+    # the hourly window covering Wed 12pm -> Thu 12pm ET year-round. :33 avoids GitHub's top-of-hour load.
+    - cron: "33 16-23 * * 3"        # Wed, hourly from 11:33am EST / 12:33pm EDT
+    - cron: "33 0-17 * * 4"         # Thu, hourly until 12:33pm EST / 1:33pm EDT
+    - cron: "33 17 * * 0,1,2,5,6"   # once a day at 12:33pm EST / 1:33pm EDT on all other days
   pull_request:
     branches: [main]
   push:
@@ -49,6 +53,12 @@ on:
 
 permissions:
   contents: write
+
+# never run two builds of the same ref at once (e.g., an hourly run overlapping one started by a merge), so pushes to
+# ptc/data don't race. a queued run waits rather than cancelling the one in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   HUB: reichlab/flu-metrocast
