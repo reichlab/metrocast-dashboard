@@ -18,6 +18,8 @@ on:
       - predtimechart-config.yml
       - predevals-config.yml
       - scripts/samples_to_quantiles.py
+      - scripts/merge_archived_options.py
+      - archive/**
       - .github/workflows/build-data.yaml
   workflow_dispatch:
     inputs:
@@ -114,6 +116,10 @@ jobs:
           flag=""
           if [[ "$REGENERATE" == 'true' ]]; then flag="--regenerate"; fi
           ptc_generate_json_files repo cfg/predtimechart-config.yml out/predtimechart-options.json out/forecasts $flag
+      - name: "Merge archived seasons into options"
+        # past seasons' forecast and target files stay on ptc/data, but predtimechart only lists the configured round.
+        # NB: idempotent, so it's safe even when the options file wasn't regenerated (build == 'target')
+        run: python cfg/scripts/merge_archived_options.py out/predtimechart-options.json cfg/archive/predtimechart-options-*.json
       - name: "Save forecast data artifact"
         uses: actions/upload-artifact@v4
         with:
