@@ -1,14 +1,30 @@
 name: "Rebuild Data"
+# This workflow builds only the forecast (predtimechart) data. It is a local copy of the forecast jobs in
+# hubverse-org/hub-dashboard-control-room/.github/workflows/generate-data.yaml (as of 478bb11), with one change: it
+# runs scripts/samples_to_quantiles.py on the hub checkout before generating predtimechart data, because the 2026-27
+# round (rounds_idx 2) is sample-only and hub-dashboard-predtimechart only plots quantiles. It then merges archived
+# past-season options (archive/) so past seasons stay selectable.
+#
+# Evals are NOT built here for now. The evaluation page still renders (the site builder includes it whenever
+# predevals-config.yml exists) from the scores already on the predevals/data branch, which stay as they are until
+# the eval build is fixed separately. The control room's eval build was failing on the sample-only 2026-27 rounds.
+#
+# We can't call the control room's reusable workflow: it builds forecasts whenever predtimechart-config.yml exists,
+# and the site builder needs that file to exist to render the forecast page. Once hub-dashboard-predtimechart supports
+# sample output, this file can go back to calling the control room's generate-data.yaml.
 on:
   schedule:
-    - cron: "33 17 * * 4" # every Thursday at 5:45PM UTC == 12:33PM EST
+    - cron: "33 17 * * 4" # every Thursday at 5:33PM UTC == 12:33PM EST
   pull_request:
     branches: [main]
   push:
     branches: [main]
     paths:
       - predtimechart-config.yml
-      - predevals-config.yml
+      - scripts/samples_to_quantiles.py
+      - scripts/merge_archived_options.py
+      - archive/**
+      - .github/workflows/build-data.yaml
   workflow_dispatch:
     inputs:
       regenerate:
@@ -34,17 +50,102 @@ on:
 permissions:
   contents: write
 
+env:
+  HUB: reichlab/flu-metrocast
+  BUILD: ${{ inputs.data || 'both' }}
+  REGENERATE: ${{ inputs.regenerate || false }}
+  SAMPLE_ROUNDS_IDX: 2  # the hub round whose sample output is converted to quantiles
+
 jobs:
-  site:
-    uses: hubverse-org/hub-dashboard-control-room/.github/workflows/generate-data.yaml@main
+  build-forecasts:
+    name: "Generate Forecast Page Data"
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout dashboard config and scripts"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: 'cfg'
+      - name: "Setup Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: "Install predtimechart conversion tool"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api -X GET "repos/hubverse-org/hub-dashboard-predtimechart/releases/latest" --jq ".tag_name")
+          pip install --upgrade pip
+          pip install "git+https://github.com/hubverse-org/hub-dashboard-predtimechart@$latest"
+      - id: check-branch
+        name: "Validate existence of ptc/data branch"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          exists=$(gh api -X GET "repos/$REPO/branches" --jq '.[].name | select(. == "ptc/data")')
+          if [[ "$exists" = "ptc/data" ]]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: "Checkout ptc/data branch"
+        if: ${{ fromJSON(steps.check-branch.outputs.fetch) }}
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 'ptc/data'
+          path: 'out'
+      - name: "Fetch ${{ env.HUB }}"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.HUB }}
+          path: 'repo'
+      - name: "Convert sample output to quantiles"
+        run: python cfg/scripts/samples_to_quantiles.py repo --rounds-idx "$SAMPLE_ROUNDS_IDX"
+      - name: "Generate target data"
+        if: ${{ env.BUILD == 'both' || env.BUILD == 'target' }}
+        run: |
+          mkdir -p out/targets/ out/forecasts/
+          flag=""
+          if [[ "$REGENERATE" == 'true' ]]; then flag="--regenerate"; fi
+          ptc_generate_target_json_files repo cfg/predtimechart-config.yml out/targets $flag
+      - name: "Generate forecast data"
+        if: ${{ env.BUILD == 'both' || env.BUILD == 'forecast' }}
+        run: |
+          mkdir -p out/targets/ out/forecasts/
+          flag=""
+          if [[ "$REGENERATE" == 'true' ]]; then flag="--regenerate"; fi
+          ptc_generate_json_files repo cfg/predtimechart-config.yml out/predtimechart-options.json out/forecasts $flag
+      - name: "Merge archived seasons into options"
+        # past seasons' forecast and target files stay on ptc/data, but predtimechart only lists the configured round.
+        # NB: idempotent, so it's safe even when the options file wasn't regenerated (build == 'target')
+        run: python cfg/scripts/merge_archived_options.py out/predtimechart-options.json cfg/archive/predtimechart-options-*.json
+      - name: "Save forecast data artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: forecast-data
+          path: 'out/'
+
+
+  push-forecast-data:
+    name: "Push Forecasts to ptc/data branch"
+    permissions:
+      contents: write
+    needs: [build-forecasts]
+    if: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
+    uses: hubverse-org/hub-dashboard-control-room/.github/workflows/push-things.yaml@main
     with:
+      is_bot: false
+      branch: "ptc/data"
+      artifact: forecast-data
       owner: '${{ github.event.repository.owner.login }}'
       name: '${{ github.event.repository.name }}'
       slug: '${{ github.event.repository.owner.login }}'
       email: '${{ github.event.repository.owner.id }}+${{ github.event.repository.owner.login }}@users.noreply.github.com'
-      regenerate: ${{ inputs.regenerate || false }}
-      build: ${{ inputs.data || 'both' }}
-      publish: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
     secrets:
       id: 'none'
       key: ${{ secrets.GITHUB_TOKEN }}
