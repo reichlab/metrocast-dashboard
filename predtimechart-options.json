@@ -1,26 +1,23 @@
 {
     "target_variables": [
         {
-            "value": "ILI ED visits pct",
-            "text": "Percentage of ED visits due to ILI",
-            "plot_text": "Percentage of ED visits due to ILI"
-        },
-        {
             "value": "Flu ED visits pct",
             "text": "Percentage of ED visits due to influenza",
             "plot_text": "Percentage of ED visits due to influenza"
+        },
+        {
+            "value": "Flu hosp admits",
+            "text": "Number of hospital admissions due to flu",
+            "plot_text": "Number of hospital admissions due to flu"
+        },
+        {
+            "value": "ILI ED visits pct",
+            "text": "Percentage of ED visits due to ILI",
+            "plot_text": "Percentage of ED visits due to ILI"
         }
     ],
-    "initial_target_var": "ILI ED visits pct",
+    "initial_target_var": "Flu ED visits pct",
     "task_ids": {
-        "ILI ED visits pct": {
-            "location": [
-                {
-                    "value": "nyc",
-                    "text": "NYC"
-                }
-            ]
-        },
         "Flu ED visits pct": {
             "location": [
                 {
@@ -192,6 +189,14 @@
                     "text": "Minnesota"
                 },
                 {
+                    "value": "nyc",
+                    "text": "NYC"
+                },
+                {
+                    "value": "new-york",
+                    "text": "New York"
+                },
+                {
                     "value": "nenc",
                     "text": "Northeastern, NC"
                 },
@@ -288,6 +293,14 @@
                     "text": "Beaumont, TX"
                 },
                 {
+                    "value": "fort-worth",
+                    "text": "Fort Worth, TX"
+                },
+                {
+                    "value": "tyler",
+                    "text": "Tyler, TX"
+                },
+                {
                     "value": "el-paso",
                     "text": "El Paso, TX"
                 },
@@ -300,20 +313,112 @@
                     "text": "Dallas, TX"
                 },
                 {
+                    "value": "amarillo",
+                    "text": "Amarillo, TX"
+                },
+                {
+                    "value": "lubbock",
+                    "text": "Lubbock, TX"
+                },
+                {
+                    "value": "mcallen",
+                    "text": "McAllen, TX"
+                },
+                {
+                    "value": "corpus-christi",
+                    "text": "Corpus Christi, TX"
+                },
+                {
+                    "value": "killeen",
+                    "text": "Killeen, TX"
+                },
+                {
+                    "value": "waco",
+                    "text": "Waco, TX"
+                },
+                {
+                    "value": "bryan",
+                    "text": "Bryan, TX"
+                },
+                {
+                    "value": "denton",
+                    "text": "Denton, TX"
+                },
+                {
+                    "value": "lake-jackson",
+                    "text": "Lake Jackson, TX"
+                },
+                {
+                    "value": "san-marcos",
+                    "text": "San Marcos, TX"
+                },
+                {
+                    "value": "brownsville",
+                    "text": "Brownsville, TX"
+                },
+                {
+                    "value": "galveston",
+                    "text": "Galveston, TX"
+                },
+                {
+                    "value": "laredo",
+                    "text": "Laredo, TX"
+                },
+                {
                     "value": "texas",
                     "text": "Texas"
                 },
                 {
-                    "value": "provo",
-                    "text": "Provo, UT"
+                    "value": "bear-river",
+                    "text": "Bear River, UT"
                 },
                 {
-                    "value": "salt-lake-city",
-                    "text": "Salt Lake City, UT"
+                    "value": "central",
+                    "text": "Central Utah, UT"
                 },
                 {
-                    "value": "ogden",
-                    "text": "Ogden, UT"
+                    "value": "davis",
+                    "text": "Davis County, UT"
+                },
+                {
+                    "value": "salt-lake",
+                    "text": "Salt Lake County, UT"
+                },
+                {
+                    "value": "san-juan",
+                    "text": "San Juan County, UT"
+                },
+                {
+                    "value": "southeast",
+                    "text": "Southeast, UT"
+                },
+                {
+                    "value": "southwest",
+                    "text": "Southwest, UT"
+                },
+                {
+                    "value": "summit",
+                    "text": "Summit County, UT"
+                },
+                {
+                    "value": "tooele",
+                    "text": "Tooele County, UT"
+                },
+                {
+                    "value": "tri-county",
+                    "text": "TriCounty, UT"
+                },
+                {
+                    "value": "utah-county",
+                    "text": "Utah County, UT"
+                },
+                {
+                    "value": "wasatch",
+                    "text": "Wasatch County, UT"
+                },
+                {
+                    "value": "weber-morgan",
+                    "text": "Weber-Morgan, UT"
                 },
                 {
                     "value": "utah",
@@ -326,12 +431,64 @@
                 {
                     "value": "virginia",
                     "text": "Virginia"
+                },
+                {
+                    "value": "provo",
+                    "text": "Provo, UT"
+                },
+                {
+                    "value": "salt-lake-city",
+                    "text": "Salt Lake City, UT"
+                },
+                {
+                    "value": "ogden",
+                    "text": "Ogden, UT"
+                }
+            ]
+        },
+        "Flu hosp admits": {
+            "location": [
+                {
+                    "value": "bay-area",
+                    "text": "Bay Area, CA"
+                },
+                {
+                    "value": "central-california",
+                    "text": "Central California, CA"
+                },
+                {
+                    "value": "greater-sierra-sacramento",
+                    "text": "Greater Sierra-Sacramento, CA"
+                },
+                {
+                    "value": "los-angeles",
+                    "text": "Los Angeles, CA"
+                },
+                {
+                    "value": "rural-north",
+                    "text": "Rural North, CA"
+                },
+                {
+                    "value": "southern-california",
+                    "text": "Southern California, CA"
+                },
+                {
+                    "value": "california",
+                    "text": "California"
+                }
+            ]
+        },
+        "ILI ED visits pct": {
+            "location": [
+                {
+                    "value": "nyc",
+                    "text": "NYC"
                 }
             ]
         }
     },
     "initial_task_ids": {
-        "location": "nyc"
+        "location": "denver"
     },
     "intervals": [
         "0%",
@@ -341,7 +498,7 @@
     ],
     "initial_interval": "95%",
     "available_as_ofs": {
-        "ILI ED visits pct": [
+        "Flu ED visits pct": [
             "2025-11-22",
             "2025-11-29",
             "2025-12-06",
@@ -368,9 +525,22 @@
             "2026-05-02",
             "2026-05-09",
             "2026-05-16",
-            "2026-05-23"
+            "2026-05-23",
+            "2026-10-24",
+            "2026-10-31",
+            "2026-11-07",
+            "2026-11-14",
+            "2026-11-21",
+            "2026-11-28",
+            "2026-12-05"
         ],
-        "Flu ED visits pct": [
+        "Flu hosp admits": [
+            "2026-11-14",
+            "2026-11-21",
+            "2026-11-28",
+            "2026-12-05"
+        ],
+        "ILI ED visits pct": [
             "2025-11-22",
             "2025-11-29",
             "2025-12-06",
@@ -400,10 +570,10 @@
             "2026-05-23"
         ]
     },
-    "initial_as_of": "2026-05-23",
-    "current_date": "2026-05-23",
+    "initial_as_of": "2026-12-05",
+    "current_date": "2026-12-05",
     "models": [
-        "epiENGAGE-ensemble_mean",
+        "epiENGAGE-ensemble_short",
         "ACCIDDA-Chromantis",
         "ACCIDDA-InfluPaint",
         "CU-NeuralWalkODE",
@@ -425,12 +595,12 @@
         "epiENGAGE-INFLAenza",
         "epiENGAGE-baseline",
         "epiENGAGE-ensemble_long",
-        "epiENGAGE-ensemble_short",
+        "epiENGAGE-ensemble_mean",
         "epiENGAGE-lop_norm",
         "epiforecasts-dyngam"
     ],
     "initial_checked_models": [
-        "epiENGAGE-ensemble_mean"
+        "epiENGAGE-ensemble_short"
     ],
     "model_urls": {
         "CU-NeuralWalkODE": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/CU-NeuralWalkODE.yml",
@@ -461,7 +631,7 @@
     },
     "disclaimer": "Observed counts are aggregated by week and predictions are made for each week. Dates associated with specific data points reflect the last day (Saturday) of the week.",
     "initial_xaxis_range": [
-        "2025-08-01",
-        "2026-07-01"
+        "2026-08-01",
+        "2027-07-01"
     ]
 }
