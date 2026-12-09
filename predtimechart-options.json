@@ -573,6 +573,7 @@
     "initial_as_of": "2026-12-05",
     "current_date": "2026-12-05",
     "models": [
+        "epiENGAGE-ensemble_long",
         "epiENGAGE-ensemble_short",
         "ACCIDDA-Chromantis",
         "ACCIDDA-InfluPaint",
@@ -594,13 +595,13 @@
         "epiENGAGE-GBQR",
         "epiENGAGE-INFLAenza",
         "epiENGAGE-baseline",
-        "epiENGAGE-ensemble_long",
         "epiENGAGE-ensemble_mean",
         "epiENGAGE-lop_norm",
         "epiforecasts-dyngam"
     ],
     "initial_checked_models": [
-        "epiENGAGE-ensemble_short"
+        "epiENGAGE-ensemble_short",
+        "epiENGAGE-ensemble_long"
     ],
     "model_urls": {
         "CU-NeuralWalkODE": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/CU-NeuralWalkODE.yml",
