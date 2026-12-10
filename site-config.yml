@@ -18,7 +18,7 @@ html:
              - Location is listed above Outcome and offers every location, whatever the outcome, grouped by state
                (statewide option first, then its HSAs/regions).
              - Choosing a location selects the outcome forecast for it. The Outcome dropdown is only enabled for a
-               location with more than one outcome (today just NYC).
+               location with more than one outcome (today just NYC), and then offers only that location's outcomes.
              predtimechart refills the location list with the current outcome's locations whenever the outcome
              changes, so the full list is rebuilt each time. -->
         <script>
@@ -96,9 +96,16 @@ html:
             }
 
             function updateOutcomeLock(location, outcome) {
-              var locked = outcomesFor(location.value).length < 2;
+              var outcomes = outcomesFor(location.value);
+              var locked = outcomes.length < 2;
               outcome.disabled = locked;
               outcome.title = locked ? 'Set by the location chosen' : '';
+              // offer only the outcomes this location has (disabled too, for browsers that show hidden options)
+              Array.prototype.forEach.call(outcome.options, function (opt) {
+                var absent = outcomes.length > 0 && outcomes.indexOf(opt.value) === -1;
+                opt.hidden = absent;
+                opt.disabled = absent;
+              });
             }
 
             function setUp(location, outcome) {
