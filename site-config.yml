@@ -13,3 +13,81 @@ html:
           window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
           plausible.init()
         </script>
+    - text: |
+        <!-- Forecast page tweaks to predtimechart's options panel: list Location above Outcome, and group the
+             Location dropdown by state (state-level forecast first, then its HSAs/regions). predtimechart rebuilds
+             the location options whenever the outcome changes, so the grouping is reapplied each time. -->
+        <script>
+          (function () {
+            var STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
+              CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida',
+              GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas',
+              KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan',
+              MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada',
+              NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina',
+              ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', PR: 'Puerto Rico',
+              RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas',
+              UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin',
+              WY: 'Wyoming'};
+            var STATE_NAMES = Object.keys(STATES).map(function (k) { return STATES[k]; });
+            var SPECIAL = {'NYC': 'New York'};  // labels without a ", XX" state suffix
+            var OTHER = 'Other';
+
+            function stateOf(text) {
+              if (STATE_NAMES.indexOf(text) > -1) return text;
+              if (SPECIAL[text]) return SPECIAL[text];
+              var m = text.match(/,\s*([A-Z]{2})$/);
+              return (m && STATES[m[1]]) || OTHER;
+            }
+
+            function groupLocations(select) {
+              var options = Array.prototype.slice.call(select.querySelectorAll('option'));
+              if (options.length < 2) return;
+              var selected = select.value;
+              var groups = {};
+              options.forEach(function (opt) {
+                var state = stateOf(opt.textContent.trim());
+                (groups[state] = groups[state] || []).push(opt);
+              });
+              var names = Object.keys(groups).sort(function (a, b) {
+                return (a === OTHER) - (b === OTHER) || a.localeCompare(b);
+              });
+              var frag = document.createDocumentFragment();
+              names.forEach(function (state) {
+                var group = document.createElement('optgroup');
+                group.label = state;
+                groups[state].sort(function (a, b) {  // the statewide option first, then alphabetical
+                  var aState = a.textContent.trim() === state, bState = b.textContent.trim() === state;
+                  return (bState - aState) || a.textContent.localeCompare(b.textContent);
+                }).forEach(function (opt) { group.appendChild(opt); });
+                frag.appendChild(group);
+              });
+              select.textContent = '';
+              select.appendChild(frag);
+              select.value = selected;
+            }
+
+            function setUp(location, outcome) {
+              var locRow = location.closest('.forecastViz_form_row');
+              var outRow = outcome.closest('.forecastViz_form_row');
+              if (locRow && outRow && locRow.parentNode === outRow.parentNode) {
+                outRow.parentNode.insertBefore(locRow, outRow);
+              }
+              groupLocations(location);
+              // predtimechart empties and refills the options (as direct children) when the outcome changes
+              new MutationObserver(function () {
+                if (location.querySelector(':scope > option')) groupLocations(location);
+              }).observe(location, {childList: true});
+            }
+
+            var waiting = new MutationObserver(function () {
+              var location = document.getElementById('location');
+              var outcome = document.getElementById('target_variable');
+              if (location && outcome && location.options.length) {
+                waiting.disconnect();
+                setUp(location, outcome);
+              }
+            });
+            waiting.observe(document.documentElement, {childList: true, subtree: true});
+          })();
+        </script>
