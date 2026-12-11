@@ -13,3 +13,147 @@ html:
           window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
           plausible.init()
         </script>
+    - text: |
+        <!-- Forecast page tweaks to predtimechart's options panel:
+             - Location is listed above Outcome and offers every location, whatever the outcome, grouped by state
+               (statewide option first, then its HSAs/regions).
+             - Choosing a location selects the outcome forecast for it. The Outcome dropdown is only enabled for a
+               location with more than one outcome (today just NYC), and then offers only that location's outcomes.
+             predtimechart refills the location list with the current outcome's locations whenever the outcome
+             changes, so the full list is rebuilt each time. -->
+        <script>
+          (function () {
+            var STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
+              CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida',
+              GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas',
+              KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan',
+              MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada',
+              NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina',
+              ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', PR: 'Puerto Rico',
+              RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas',
+              UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin',
+              WY: 'Wyoming'};
+            var STATE_NAMES = Object.keys(STATES).map(function (k) { return STATES[k]; });
+            var SPECIAL = {'NYC': 'New York'};  // labels without a ", XX" state suffix
+            var OTHER = 'Other';
+
+            function stateOf(text) {
+              if (STATE_NAMES.indexOf(text) > -1) return text;
+              if (SPECIAL[text]) return SPECIAL[text];
+              var m = text.match(/,\s*([A-Z]{2})$/);
+              return (m && STATES[m[1]]) || OTHER;
+            }
+
+            function app() { return document.predtimechart; }
+
+            // every location across all outcomes: [{value, text, outcomes: [target var, ...]}], in first-seen order
+            function allLocations() {
+              var state = app().state, byValue = {}, list = [];
+              state.target_variables.forEach(function (tv) {
+                ((state.task_ids[tv.value] || {}).location || []).forEach(function (loc) {
+                  if (!byValue[loc.value]) {
+                    byValue[loc.value] = {value: loc.value, text: loc.text, outcomes: []};
+                    list.push(byValue[loc.value]);
+                  }
+                  byValue[loc.value].outcomes.push(tv.value);
+                });
+              });
+              return list;
+            }
+
+            function outcomesFor(value) {
+              var loc = allLocations().filter(function (l) { return l.value === value; })[0];
+              return loc ? loc.outcomes : [];
+            }
+
+            function fillLocations(select) {
+              var selected = select.value;
+              var groups = {};
+              allLocations().forEach(function (loc) {
+                var state = stateOf(loc.text.trim());
+                (groups[state] = groups[state] || []).push(loc);
+              });
+              var names = Object.keys(groups).sort(function (a, b) {
+                return (a === OTHER) - (b === OTHER) || a.localeCompare(b);
+              });
+              var frag = document.createDocumentFragment();
+              names.forEach(function (state) {
+                var group = document.createElement('optgroup');
+                group.label = state;
+                groups[state].sort(function (a, b) {  // the statewide option first, then alphabetical
+                  return ((b.text.trim() === state) - (a.text.trim() === state)) || a.text.localeCompare(b.text);
+                }).forEach(function (loc) {
+                  var opt = document.createElement('option');
+                  opt.value = loc.value;
+                  opt.textContent = loc.text;
+                  group.appendChild(opt);
+                });
+                frag.appendChild(group);
+              });
+              select.textContent = '';
+              select.appendChild(frag);
+              select.value = selected;
+            }
+
+            function updateOutcomeLock(location, outcome) {
+              var outcomes = outcomesFor(location.value);
+              var locked = outcomes.length < 2;
+              outcome.disabled = locked;
+              outcome.title = locked ? 'Set by the location chosen' : '';
+              // offer only the outcomes this location has (disabled too, for browsers that show hidden options)
+              Array.prototype.forEach.call(outcome.options, function (opt) {
+                var absent = outcomes.length > 0 && outcomes.indexOf(opt.value) === -1;
+                opt.hidden = absent;
+                opt.disabled = absent;
+              });
+            }
+
+            function setUp(location, outcome) {
+              var locRow = location.closest('.forecastViz_form_row');
+              var outRow = outcome.closest('.forecastViz_form_row');
+              if (locRow && outRow && locRow.parentNode === outRow.parentNode) {
+                outRow.parentNode.insertBefore(locRow, outRow);
+              }
+              fillLocations(location);
+              updateOutcomeLock(location, outcome);
+              // predtimechart empties and refills the options (as direct children) when the outcome changes
+              new MutationObserver(function () {
+                if (location.querySelector(':scope > option')) {
+                  fillLocations(location);
+                  updateOutcomeLock(location, outcome);
+                }
+              }).observe(location, {childList: true});
+
+              // Runs before predtimechart's own handler on #location. A location the current outcome doesn't
+              // have would break that handler, so switch to an outcome that has it instead - the same steps as
+              // predtimechart's outcome-change handler, but keeping the newly chosen location.
+              document.addEventListener('change', function (event) {
+                if (event.target !== location) return;
+                var App = app(), value = location.value;
+                var outcomes = outcomesFor(value);
+                var current = App.state.selected_target_var;
+                if (outcomes.length && outcomes.indexOf(current) === -1) {
+                  event.stopPropagation();
+                  var target = outcomes[0];
+                  App.state.selected_target_var = target;
+                  outcome.value = target;
+                  App.initializeTaskIDsUI(App.state.task_ids, target, {location: value});
+                  App.syncSelectedSeason();
+                  App.fetchDataUpdatePlot(true, true);
+                  App.showOptionsInURL();
+                }
+                updateOutcomeLock(location, outcome);
+              }, true);
+            }
+
+            var waiting = new MutationObserver(function () {
+              var location = document.getElementById('location');
+              var outcome = document.getElementById('target_variable');
+              if (location && outcome && location.options.length && app() && app().state) {
+                waiting.disconnect();
+                setUp(location, outcome);
+              }
+            });
+            waiting.observe(document.documentElement, {childList: true, subtree: true});
+          })();
+        </script>
