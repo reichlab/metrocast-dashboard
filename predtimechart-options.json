@@ -533,14 +533,16 @@
             "2026-11-21",
             "2026-11-28",
             "2026-12-05",
-            "2026-12-12"
+            "2026-12-12",
+            "2026-12-19"
         ],
         "Flu hosp admits": [
             "2026-11-14",
             "2026-11-21",
             "2026-11-28",
             "2026-12-05",
-            "2026-12-12"
+            "2026-12-12",
+            "2026-12-19"
         ],
         "ILI ED visits pct": [
             "2025-11-22",
@@ -572,8 +574,8 @@
             "2026-05-23"
         ]
     },
-    "initial_as_of": "2026-12-12",
-    "current_date": "2026-12-12",
+    "initial_as_of": "2026-12-19",
+    "current_date": "2026-12-19",
     "models": [
         "epiENGAGE-ensemble_long",
         "epiENGAGE-ensemble_short",
@@ -587,6 +589,7 @@
         "NAU-Copycat",
         "NAU-INFLAenza",
         "OHTJHU-FLUFFHEADMetro",
+        "PSI-PROF_MoA",
         "UMass-SAR",
         "UMass-alloy",
         "UMass-axial_r2",
@@ -618,6 +621,7 @@
         "epiENGAGE-baseline": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/epiENGAGE-baseline.yml",
         "DMAPRIME-QR_E": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/DMAPRIME-QR_E.yml",
         "epiENGAGE-ensemble_short": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/epiENGAGE-ensemble_short.yml",
+        "PSI-PROF_MoA": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/PSI-PROF_MoA.yml",
         "epiENGAGE-GBQR": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/epiENGAGE-GBQR.yml",
         "UMass-axial_r2": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/UMass-axial_r2.yml",
         "ACCIDDA-InfluPaint": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/ACCIDDA-InfluPaint.yml",
