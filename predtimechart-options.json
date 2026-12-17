@@ -586,6 +586,7 @@
         "DMAPRIME-QR_E",
         "FluSight-ensemble",
         "MOBS-EpyStrain_Flu",
+        "Miutrix-MetroGBQR",
         "NAU-Copycat",
         "NAU-INFLAenza",
         "OHTJHU-FLUFFHEADMetro",
@@ -611,6 +612,7 @@
     ],
     "model_urls": {
         "CU-NeuralWalkODE": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/CU-NeuralWalkODE.yml",
+        "Miutrix-MetroGBQR": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/Miutrix-MetroGBQR.yml",
         "UT-GBQR": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/UT-GBQR.yml",
         "epiforecasts-dyngam": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/epiforecasts-dyngam.yml",
         "UMass-alloy": "https://github.com/reichlab/flu-metrocast/blob/main/model-metadata/UMass-alloy.yml",
