@@ -1,11 +1,13 @@
 name: "Rebuild Data"
-# This workflow builds only the forecast (predtimechart) data. It is a local copy of the forecast jobs in
+# This workflow builds the forecast (predtimechart) data. It is a local copy of the forecast jobs in
 # hubverse-org/hub-dashboard-control-room/.github/workflows/generate-data.yaml (as of 478bb11), with one change: it
 # runs scripts/samples_to_quantiles.py on the hub checkout before generating predtimechart data, because the 2026-27
 # round (rounds_idx 2) is sample-only and hub-dashboard-predtimechart only plots quantiles. It then merges archived
 # past-season options (archive/) so past seasons stay selectable.
 #
-# Evals are NOT built here for now. The evaluation page still renders (the site builder includes it whenever
+# The sample-evals job also scores the sample forecasts for pages/sample-evals.qmd (see that job's comment).
+#
+# The stock evals are NOT built here for now. The evaluation page still renders (the site builder includes it whenever
 # predevals-config.yml exists) from the scores already on the predevals/data branch, which stay as they are until
 # the eval build is fixed separately. The control room's eval build was failing on the sample-only 2026-27 rounds.
 #
@@ -27,6 +29,7 @@ on:
       - predtimechart-config.yml
       - scripts/samples_to_quantiles.py
       - scripts/merge_archived_options.py
+      - scripts/build_sample_evals.R
       - archive/**
       - .github/workflows/build-data.yaml
   workflow_dispatch:
@@ -159,3 +162,41 @@ jobs:
     secrets:
       id: 'none'
       key: ${{ secrets.GITHUB_TOKEN }}
+
+  # Evaluation data for sample-evals.qmd: scores of this season's sample forecasts, which the stock
+  # evaluation pipeline can't compute yet. Published to the sample-evals/data branch (the page reads
+  # it from there at view time).
+  sample-evals:
+    name: "Score Sample Forecasts"
+    runs-on: ubuntu-latest
+    env:
+      # Pinned: hubEvals >= 0.6.0 is needed for sample scoring and summarize_model_out_scores(), and
+      # the image's :main tag has been out of date.
+      IMAGE: ghcr.io/hubverse-org/hubpredevalsdata-docker:v1.4.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: "Fetch ${{ env.HUB }}"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.HUB }}
+          path: hub
+      - name: "Score sample forecasts"
+        run: |
+          docker run --rm -v "$PWD":/site -w /site "$IMAGE" \
+            Rscript scripts/build_sample_evals.R --hub hub --out out
+      - name: "Publish to sample-evals/data branch"
+        if: ${{ inputs.publish || github.event_name == 'schedule' || github.event_name == 'push' }}
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" .
+          git init -q -b sample-evals/data
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Update sample forecast evaluations"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" sample-evals/data

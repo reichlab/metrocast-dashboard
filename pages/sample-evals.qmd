@@ -1,0 +1,288 @@
+---
+title: "Evaluations: 2026–27 Sample Forecasts"
+repo-actions: false
+---
+
+<!--
+Evaluation page for this season's sample (trajectory) forecasts. It uses the same predevals
+component as the standard evaluation page, but reads data built by scripts/build_sample_evals.R
+and published to the sample-evals/data branch, since the stock evaluation pipeline doesn't score
+sample forecasts yet. Not linked from the site navbar for now (see site-config.yml); reach it
+directly at /sample-evals.html.
+-->
+
+The energy and variogram scores are computed only for trajectories with at least two observed weeks. Since a longer trajectory gets a larger score, models are compared on the same weeks: "Up to 4 weeks ahead" scores every model on its forecasts up to 4 weeks ahead, and "Full season" scores the full-season models on their whole forecasts.
+
+::: {#predEval_row .grid .column-screen-inset}
+
+this is replaced
+
+:::
+
+```{=html}
+<script type="module">
+import App from "https://cdn.jsdelivr.net/gh/hubverse-org/predevals@v1/dist/predevals.bundle.js";
+import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7/+esm";
+
+// Data is built by scripts/build_sample_evals.R and published to the sample-evals/data branch,
+// which the deployed site reads: DATA_REPO's branch on its custom domain, or <owner>/<repo>'s on
+// <owner>.github.io/<repo>/ (e.g. a fork). A local preview reads data/sample-evals/ next to this
+// page, and a ?data=<url> query parameter overrides all of these.
+const DATA_REPO = "reichlab/metrocast-dashboard";
+function dataRoot() {
+  const override = new URLSearchParams(location.search).get("data");
+  if (override) return override.replace(/\/?$/, "/");
+  const raw = repo => `https://raw.githubusercontent.com/${repo}/refs/heads/sample-evals/data/`;
+  if (location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    return "data/sample-evals/";
+  }
+  const owner = location.hostname.match(/^([^.]+)\.github\.io$/);
+  const repo = location.pathname.split("/")[1];
+  return owner && repo ? raw(`${owner[1]}/${repo}`) : raw(DATA_REPO);
+}
+const root = dataRoot();
+
+// ---- Forecast length -------------------------------------------------------------------------
+// Scores are stored per forecast length (scores/<length>/<target>/...). predevals knows nothing
+// about lengths, so the page adds its own menu to General Options and reads the selected length
+// when predevals asks for data.
+let forecastLength = null;
+
+async function _fetchData(target, eval_window, disaggregate_by) {
+  const parts = [forecastLength, target, eval_window];
+  if (disaggregate_by !== "(None)") parts.push(disaggregate_by);
+  const path = `${root}scores/${parts.map(encodeURIComponent).join("/")}/scores.csv`;
+  return d3.csv(path);
+}
+
+function addForecastLengthMenu(lengths) {
+  // same markup predevals uses for its own menus
+  const row = document.createElement("div");
+  row.className = "form-row mb-2";
+  row.innerHTML =
+    '<label for="predeval_forecast_length" class="col-sm-4 col-form-label pb-1">Forecast length:</label>' +
+    '<div class="col-sm-8"><select id="predeval_forecast_length" class="form-select"></select></div>';
+  const select = row.querySelector("select");
+  for (const {id, label} of lengths) select.add(new Option(label, id));
+  select.value = forecastLength;
+  select.addEventListener("change", () => {
+    forecastLength = select.value;
+    // predevals refetches the table and plot when its target changes
+    document.getElementById("predeval_target").dispatchEvent(new Event("change"));
+  });
+  document.getElementById("predeval_target").closest(".form-row").after(row);
+}
+
+// ---- Metric labels ---------------------------------------------------------------------------
+// predevals has display names for quantile metrics only. For any other metric it shows the
+// column name lowercased with each word capitalized (e.g. "Energy_score_scaled_relative_skill").
+// Until predevals knows the sample metrics, rewrite those labels wherever they appear: page text
+// (the table, menus and Metric Definitions) and the figures handed to Plotly, so the plot, its
+// hover text and downloaded images all match. Metrics not listed here keep the fallback with
+// underscores turned into spaces.
+const LABEL_OVERRIDES = {
+  energy_score_scaled_relative_skill: "Rel. energy score",
+  variogram_score_scaled_relative_skill: "Rel. variogram score",
+};
+
+// ---- Metric definitions ----------------------------------------------------------------------
+// predevals' Metric Definitions box has text for quantile metrics only and shows "No definition
+// available." for the rest. Fill in the sample metrics, with the same kind of details link.
+const PAIRWISE_LINK = "https://epiforecasts.io/scoringutils/reference/get_pairwise_comparisons.html";
+const METRIC_DEFINITIONS = {
+  energy_score: [
+    "A measure of the calibration (overprediction and underprediction) and dispersion that compares the distance between individual samples and the observed data, as well as the distance between all pairs of samples. The energy score thus summarizes the overall accuracy of all samples at once, rather than for a single sample at a time. Lower is better.",
+    "https://epiforecasts.io/scoringutils/reference/energy_score_multivariate.html",
+  ],
+  energy_score_scaled_relative_skill: [
+    "Relative skill of the energy score (ES), scaled in comparison to the baseline model. Compares Model M's average ES to all other models', for all possible forecasts, then divides that by the same score for the baseline for easy comparison. Smaller values are better, and the baseline always has a value of 1.0.",
+    PAIRWISE_LINK,
+  ],
+  variogram_score: [
+    "A measure of how well a forecast captures the correlation structure for joint across variables through comparison of observed and forecasted pairwise differences. The variogram score prioritizes the shape of a trajectory (it penalizes misspecified correlations), rather than how close it adheres to values of observations overall. Lower is better.",
+    "https://epiforecasts.io/scoringutils/reference/variogram_score_multivariate.html",
+  ],
+  variogram_score_scaled_relative_skill: [
+    "Relative skill of the variogram score (VS), scaled in comparison to the baseline model. Compares Model M's average VS to all other models', for all possible forecasts, then divides that by the same score for the baseline for easy comparison. Smaller values are better, and the baseline always has a value of 1.0.",
+    PAIRWISE_LINK,
+  ],
+};
+const NO_DEFINITION = "No definition available.";
+// The scores are per trajectory, not per forecast week, so predevals' N definition is replaced.
+const N_DEFINITION = "Number of trajectories scored by the energy and variogram scores.";
+
+function addMetricDefinitions(relabel) {
+  // predevals rebuilds the list whenever the target changes. Its terms may or may not have been
+  // relabeled yet when this runs, so look each definition up under both names.
+  const byTerm = new Map();
+  for (const [metric, definition] of Object.entries(METRIC_DEFINITIONS)) {
+    const fallback = predevalsFallback(metric);
+    byTerm.set(fallback, definition);
+    byTerm.set(relabel(fallback), definition);
+  }
+  const list = document.getElementById("predeval_glossary_list");
+  const fill = () => {
+    for (const dt of list.querySelectorAll("dt")) {
+      const dd = dt.nextElementSibling;
+      if (dt.textContent.trim() === "N") {
+        if (dd && dd.textContent !== N_DEFINITION) dd.textContent = N_DEFINITION;
+        continue;
+      }
+      const definition = byTerm.get(dt.textContent.trim());
+      if (!definition || dd?.tagName !== "DD" || dd.textContent.trim() !== NO_DEFINITION) continue;
+      const [text, link] = definition;
+      dd.textContent = text + " ";
+      const a = document.createElement("a");
+      a.href = link;
+      a.target = "_blank";
+      a.innerHTML = '<i class="bi bi-box-arrow-up-right"></i>';
+      dd.append(a);
+    }
+  };
+  fill();
+  new MutationObserver(fill).observe(list, {childList: true, subtree: true, characterData: true});
+}
+
+// predevals' fallback label for a metric it doesn't know (utils.js titleCase)
+const predevalsFallback = name => name.toLowerCase().replace(/\b\w/g, s => s.toUpperCase());
+
+function makeRelabeler(options) {
+  const labels = new Map();
+  for (const target of options.targets) {
+    // predevals labels a log-scale column `<metric>__log` as "<metric's label> (log)", so only
+    // the base metric's label needs fixing
+    for (const metric of new Set([].concat(target.metrics).map(m => m.split("__")[0]))) {
+      const fallback = predevalsFallback(metric);
+      const wanted = LABEL_OVERRIDES[metric] ?? fallback.replace(/_/g, " ");
+      if (wanted !== fallback) labels.set(fallback, wanted);
+    }
+  }
+  if (labels.size === 0) return s => s;
+  // longest first, so "Energy_score_scaled_relative_skill" wins over "Energy_score"
+  const keys = [...labels.keys()].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`\\b(${keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "g");
+  return s => s.replace(re, m => labels.get(m));
+}
+
+// Table headers name the plain joint scores with their abbreviation ("Energy score (ES)") and use
+// only the abbreviation for their relative and log-scale versions ("Rel. ES (log)"), to keep the
+// columns narrow. The menus, plot and definitions keep the full names.
+const HEADER_ABBREVIATIONS = {energy: "ES", variogram: "VS"};
+
+function abbreviateHeader(text) {
+  return text.replace(
+    /^(\s*)(Rel\. )?(energy|variogram) score( \(log\))?(\s*)$/i,
+    (m, pre, rel, name, log, post) => {
+      const abbr = HEADER_ABBREVIATIONS[name.toLowerCase()];
+      return rel || log
+        ? `${pre}${rel ?? ""}${abbr}${log ?? ""}${post}`
+        : `${pre}${m.trim()} (${abbr})${post}`;
+    }
+  );
+}
+
+function relabelPage(relabel) {
+  // DataTables sizes its columns from the header text when the table is built, which is before
+  // the headers are relabeled here, so it is asked to re-measure after a header changes.
+  let headerChanged = false;
+  const fixNode = node => {
+    const text = node.nodeValue;
+    const inHeader = Boolean(node.parentElement?.closest("thead"));
+    let fixed = relabel(text);
+    if (inHeader) fixed = abbreviateHeader(fixed);
+    if (fixed !== text) {
+      node.nodeValue = fixed;
+      if (inHeader) headerChanged = true;
+    }
+  };
+  const fixTree = el => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) fixNode(walker.currentNode);
+  };
+  const resizeColumns = () => {
+    if (!headerChanged) return;
+    headerChanged = false;
+    $.fn.dataTable.tables({visible: true, api: true}).columns.adjust();
+  };
+  fixTree(document.body);
+  // DataTables menus can open outside the component, so watch the whole page
+  new MutationObserver(mutations => {
+    for (const m of mutations) {
+      if (m.type === "characterData") fixNode(m.target);
+      for (const added of m.addedNodes) {
+        if (added.nodeType === Node.TEXT_NODE) fixNode(added);
+        else if (added.nodeType === Node.ELEMENT_NODE) fixTree(added);
+      }
+    }
+    resizeColumns();
+  }).observe(document.body, {childList: true, subtree: true, characterData: true});
+}
+
+function relabelPlotly(relabel) {
+  const fix = x => {
+    if (typeof x === "string") return relabel(x);
+    if (Array.isArray(x)) {
+      for (let i = 0; i < x.length; i++) x[i] = fix(x[i]);
+    } else if (x && Object.getPrototypeOf(x) === Object.prototype) {
+      for (const k of Object.keys(x)) x[k] = fix(x[k]);
+    }
+    return x;
+  };
+  for (const name of ["newPlot", "react"]) {
+    const original = Plotly[name];
+    Plotly[name] = (div, data, layout, config) => original.call(Plotly, div, fix(data), fix(layout), config);
+  }
+}
+
+// ---- Table order -----------------------------------------------------------------------------
+// predevals sorts the table by the first metric in the menu (the energy score). Sort it by the
+// relative energy score instead, falling back to the energy score where there is no relative
+// skill (no baseline for that target and forecast length).
+const SORT_COLUMNS = ["energy_score_scaled_relative_skill", "energy_score"];
+
+function sortTables() {
+  const hasValues = (api, col) =>
+    api.column(`${col}:name`).data().toArray().some(v => v !== null && v !== "" && !Number.isNaN(Number(v)));
+  $(document).on("init.dt", (e, settings) => {
+    const api = new $.fn.dataTable.Api(settings);
+    const names = api.columns().names?.() ?? settings.aoColumns.map(c => c.name);
+    const order = SORT_COLUMNS
+      .filter(col => names.includes(col) && hasValues(api, col))
+      .map(col => [names.indexOf(col), "asc"]);
+    if (order.length > 0) api.order(order).draw(false);
+  });
+}
+
+// ---- Start -----------------------------------------------------------------------------------
+// Bootstrap 5 grid classes, as on the standard evaluation page.
+function addGridClasses() {
+  for (const div of document.querySelectorAll("div[class^='col-md']")) {
+    if (div.className.match("g-col") == null) {
+      const n = div.className.match("col-md-(.{1,2})")[1];
+      div.classList.add("g-col-" + n);
+    }
+  }
+}
+
+fetch(`${root}predevals-options.json`, { cache: "no-cache" })
+  .then(response => {
+    if (!response.ok) throw new Error(`Failed to load ${root}predevals-options.json (${response.status})`);
+    return response.json();
+  })
+  .then(options => {
+    const relabel = makeRelabeler(options);
+    relabelPlotly(relabel);
+    relabelPage(relabel);
+    sortTables();
+    forecastLength = options.forecast_lengths[0].id;
+    App.initialize("predEval_row", _fetchData, options);
+    addForecastLengthMenu(options.forecast_lengths);
+    addMetricDefinitions(relabel);
+  })
+  .then(addGridClasses)
+  .catch(err => {
+    console.error(err);
+    document.getElementById("predEval_row").textContent = `Evaluation data could not be loaded. ${err.message}`;
+  });
+</script>
+```
