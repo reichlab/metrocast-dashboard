@@ -234,6 +234,25 @@ function relabelPlotly(relabel) {
   }
 }
 
+// ---- Table order -----------------------------------------------------------------------------
+// predevals sorts the table by the first metric in the menu (the energy score). Sort it by the
+// relative energy score instead, falling back to the energy score where there is no relative
+// skill (no baseline for that target and forecast length).
+const SORT_COLUMNS = ["energy_score_scaled_relative_skill", "energy_score"];
+
+function sortTables() {
+  const hasValues = (api, col) =>
+    api.column(`${col}:name`).data().toArray().some(v => v !== null && v !== "" && !Number.isNaN(Number(v)));
+  $(document).on("init.dt", (e, settings) => {
+    const api = new $.fn.dataTable.Api(settings);
+    const names = api.columns().names?.() ?? settings.aoColumns.map(c => c.name);
+    const order = SORT_COLUMNS
+      .filter(col => names.includes(col) && hasValues(api, col))
+      .map(col => [names.indexOf(col), "asc"]);
+    if (order.length > 0) api.order(order).draw(false);
+  });
+}
+
 // ---- Start -----------------------------------------------------------------------------------
 // Bootstrap 5 grid classes, as on the standard evaluation page.
 function addGridClasses() {
@@ -254,6 +273,7 @@ fetch(`${root}predevals-options.json`, { cache: "no-cache" })
     const relabel = makeRelabeler(options);
     relabelPlotly(relabel);
     relabelPage(relabel);
+    sortTables();
     forecastLength = options.forecast_lengths[0].id;
     App.initialize("predEval_row", _fetchData, options);
     addForecastLengthMenu(options.forecast_lengths);
