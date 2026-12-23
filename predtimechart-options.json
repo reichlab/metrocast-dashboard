@@ -542,7 +542,8 @@
             "2026-11-28",
             "2026-12-05",
             "2026-12-12",
-            "2026-12-19"
+            "2026-12-19",
+            "2026-12-26"
         ],
         "ILI ED visits pct": [
             "2025-11-22",
@@ -574,8 +575,8 @@
             "2026-05-23"
         ]
     },
-    "initial_as_of": "2026-12-19",
-    "current_date": "2026-12-19",
+    "initial_as_of": "2026-12-26",
+    "current_date": "2026-12-26",
     "models": [
         "epiENGAGE-ensemble_long",
         "epiENGAGE-ensemble_short",
